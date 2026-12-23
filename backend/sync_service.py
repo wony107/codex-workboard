@@ -99,7 +99,7 @@ def proposals(tasks, messages, changes):
     return accepted
 
 
-def payload_for(tasks, messages):
+def conversation_context(messages):
     thread_ids = {}
     threads = []
     excerpts = []
@@ -108,9 +108,15 @@ def payload_for(tasks, messages):
         if uid not in thread_ids:
             thread_ids[uid] = len(threads)
             threads.append(dict(thread=thread_ids[uid], title=m["name"]))
-        excerpt = {k: m[k] for k in ("source", "time", "text", "role")}
+        excerpt = {k: m[k] for k in ("time", "text", "role")}
+        excerpt["source"] = len(excerpts)
         excerpt["thread"] = thread_ids[uid]
         excerpts.append(excerpt)
+    return thread_ids, threads, excerpts
+
+
+def payload_for(tasks, messages):
+    thread_ids, threads, excerpts = conversation_context(messages)
 
     active = [
         dict(

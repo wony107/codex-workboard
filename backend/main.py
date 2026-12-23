@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from . import task_manager as db, chat_reader, codex_client, sync_service, markdown
-from .schemas import Board, Settings, Query, Approval, Task
+from .schemas import Board, Settings, Query, Approval, Task, DraftRequest
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -83,8 +83,13 @@ def apply_changes(body: Approval):
     return sync_service.commit(body)
 
 
+@app.post("/api/markdown/preview")
+def preview_draft(body: Task):
+    return markdown.preview(body)
+
+
 @app.post("/api/markdown")
-def draft(body: Task):
+def draft(body: DraftRequest):
     return markdown.draft(body)
 
 

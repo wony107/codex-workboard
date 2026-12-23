@@ -69,5 +69,14 @@ class Suggestions(BaseModel):
     changes: list[Proposal]
 
 
+class DraftRequest(BaseModel):
+    task: Task
+    fingerprint: str
+
+
 class Document(BaseModel):
-    markdown: str
+    background: str
+    cause: str
+    process: str
+    result: str
+    follow_up: str

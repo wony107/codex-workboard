@@ -90,13 +90,34 @@ function formatMarkdown(t){
 function markdown(t){
  show(`<h2>Notion용 마크다운</h2><p class="muted">필요한 내용을 다듬고 복사하거나 .md로 저장하세요. 여기서의 수정은 업무 요약에 반영되지 않아요.</p>
  <textarea rows="13" id="md" aria-label="마크다운 초안"></textarea>
+   <section id="draftPreview" hidden></section>
  <div class="actions end"><button class="btn" data-close>닫기</button><button class="btn" id="aidraft">AI로 다듬기</button><button class="btn" id="mdfile">.md 저장</button><button class="primary" id="mdcopy">복사</button></div>`)
  $('md').value=formatMarkdown(t)
  $('aidraft').onclick=async e=>{
   const b=e.target,box=$('md')
-  if(!confirm('이 업무 기록을 Codex로 보내 새 초안을 만들까요? 현재 초안이 교체되고 사용량이 발생합니다.'))return
-  b.disabled=true;b.textContent='작성 중…'
-  try{box.value=(await api('markdown',t)).markdown}
+   const panel=$('draftPreview')
+   b.disabled=true;b.textContent='연결된 대화 확인 중…'
+   try{
+    const {payload:p,fingerprint}=await api('markdown/preview',t)
+    if(!b.isConnected||!modal.open)return
+    panel.hidden=false
+    panel.innerHTML=`<h3>Codex 전송 전 확인</h3>
+     <p>${p.messages.length?'연결된 대화 '+p.threads.length+'개 · 메시지 '+p.messages.length+'개':'읽을 수 있는 메시지가 없어 업무 기록만 사용합니다.'}</p>
+     ${p.missing_count||p.omitted||p.clipped?`<p>찾지 못한 대화 ${p.missing_count}개 · 제외한 메시지 ${p.omitted}개 · 일부 생략한 메시지 ${p.clipped}개</p>`:''}
+     <p class="muted">민감한 정보가 남아 있으면 취소하세요. 작성 시 Codex 사용량이 발생하며 현재 초안이 교체됩니다.</p>
+     <details><summary>실제 전송할 데이터 보기</summary><blockquote>${esc(JSON.stringify(p,null,2))}</blockquote></details>
+     <div class="actions end"><button class="btn" id="draftCancel">취소</button><button class="primary" id="draftSend">Codex로 작성</button></div>`
+    b.hidden=true
+    const reset=()=>{panel.hidden=true;panel.replaceChildren();b.hidden=false;box.readOnly=false}
+    $('draftCancel').onclick=reset
+    $('draftSend').onclick=async()=>{
+     box.readOnly=true
+     panel.textContent='이슈 배경부터 후속 작업까지 정리하고 있어요…'
+     try{box.value=(await api('markdown',{task:t,fingerprint})).markdown;box.scrollTop=0}
+     catch(err){notice(err.message)}
+     finally{reset()}
+    }
+   }
   catch(err){notice(err.message)}
   finally{b.disabled=false;b.textContent='AI로 다듬기'}
  }

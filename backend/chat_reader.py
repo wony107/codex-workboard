@@ -69,12 +69,12 @@ def visible(event):
         text,
     ):
         return
-    return role, text[:2500]
+    return role, text
 
 
-def collect(ids, cursors, days, titles):
+def read_messages(ids, titles, *, cursors=None, days=0):
     now = datetime.now(timezone.utc)
-    start = now - timedelta(days=days or 7)
+    start = now - timedelta(days=days or 7) if cursors is not None else None
     messages, missing = [], []
     files = paths(set(ids))
     for uid in dict.fromkeys(ids):
@@ -83,7 +83,7 @@ def collect(ids, cursors, days, titles):
             continue
         after = (
             start
-            if days or uid not in cursors
+            if cursors is None or days or uid not in cursors
             else datetime.fromisoformat(cursors[uid])
         )
         names = []
@@ -95,8 +95,10 @@ def collect(ids, cursors, days, titles):
             if not entry or not event.get("timestamp"):
                 continue
             stamp = datetime.fromisoformat(event["timestamp"])
-            if stamp > after and stamp <= now:
+            if (after is None or stamp > after) and stamp <= now:
                 role, text = entry
+                if cursors is not None:
+                    text = text[:2500]
                 if SECRET.search(text):
                     continue
                 text = mask(text, names)
@@ -110,6 +112,11 @@ def collect(ids, cursors, days, titles):
                     )
                 )
     messages.sort(key=lambda m: m["time"])
+    return messages, missing
+
+
+def collect(ids, cursors, days, titles):
+    messages, missing = read_messages(ids, titles, cursors=cursors, days=days)
     batch, size = [], 0
     for item in messages:
         if len(batch) >= 100 or size + len(item["text"]) > 36000:

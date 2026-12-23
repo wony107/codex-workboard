@@ -7,6 +7,7 @@ import tempfile
 from fastapi import HTTPException
 from .task_manager import ROOT, read
 from .schemas import Settings
+from . import usage
 
 
 def executable():
@@ -63,6 +64,7 @@ def ask(template, data, output):
         cmd = [
             executable(),
             "exec",
+            "--json",
             "--web-search",
             "disabled",
             "--ephemeral",
@@ -81,6 +83,8 @@ def ask(template, data, output):
             str(dest),
             "-",
         ]
+        stdout = None
+        success = False
         try:
             result = subprocess.run(
                 cmd,
@@ -90,14 +94,20 @@ def ask(template, data, output):
                 timeout=210,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
+            stdout = result.stdout
             if result.returncode or not dest.exists():
                 raise HTTPException(
                     502, "Codex 실행 실패. 로그인, 사용량과 모델을 확인하세요."
                 )
-            return output.model_validate_json(dest.read_bytes())
-        except subprocess.TimeoutExpired:
+            answer = output.model_validate_json(dest.read_bytes())
+            success = True
+            return answer
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout
             raise HTTPException(504, "Codex 응답 지연. 대화 수를 줄여보세요.")
         except (OSError, ValueError):
             raise HTTPException(
                 502, "Codex 응답을 확인할 수 없어요. CLI 설정을 확인하세요."
             )
+        finally:
+            usage.record(template, data, cfg, stdout, success)

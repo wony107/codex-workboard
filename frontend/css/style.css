@@ -34,6 +34,9 @@ textarea{resize:vertical}#md{font:14px/1.7 Consolas,"Malgun Gothic",monospace}.e
 @media(max-width:710px){main{margin-top:20px}.hero{padding:20px}.art{display:none}.hero>div{max-width:100%}.heading h1{font-size:23px}.line{padding:14px;gap:9px;flex-wrap:wrap}.name{min-width:calc(100% - 33px)}.line .tag{margin-left:29px}.line button{margin-left:auto}.detail{margin:0 14px 14px}.name a,.name strong{font-size:15px}nav button{padding:6px 8px}nav .spacer{display:none}nav .flex{width:100%;margin:6px 8px}header{font-size:14px}header small{font-size:11px}.heading .primary{padding:8px}.hero h2{font-size:19px}}
 
 [hidden]{display:none!important}
+.usage-list{max-height:38vh;overflow:auto;overflow-wrap:anywhere}
+.usage-list article{padding:12px;margin:6px 0}
+.usage-list p{margin:4px 0}
 header{flex-wrap:wrap}
 header button{font-size:14px}
 dialog:has(.review){width:min(94%,700px)}

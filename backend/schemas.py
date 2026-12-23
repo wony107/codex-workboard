@@ -69,9 +69,17 @@ class Suggestions(BaseModel):
     changes: list[Proposal]
 
 
+DraftDays = Literal[-1, 0, 1, 7, 30]
+
+
+class DraftPreview(Task):
+    days: DraftDays = 0
+
+
 class DraftRequest(BaseModel):
     task: Task
     fingerprint: str
+    days: DraftDays = 0
 
 
 class Document(BaseModel):

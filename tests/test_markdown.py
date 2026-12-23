@@ -1,4 +1,6 @@
 import json
+from datetime import datetime, timezone, timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
 from backend import chat_reader, codex_client, markdown
@@ -68,3 +70,29 @@ def test_task_only(client):
     payload = client.post("/api/markdown/preview", json=task).json()["payload"]
     assert not payload["threads"] and not payload["messages"]
     assert payload["task"]["status"] == "예정"
+
+
+def test_draft_ranges(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(chat_reader, "HOME", tmp_path)
+    uid = str(uuid4())
+    folder = tmp_path / "sessions"
+    folder.mkdir()
+    now = datetime.now(timezone.utc)
+    events = [
+        dict(type="response_item", timestamp=(now - timedelta(days=d)).isoformat(),
+             payload=dict(type="message", role="user", content=[dict(text=str(d))]))
+        for d in (40, 10, 3, 0)
+    ]
+    (folder / (uid + ".jsonl")).write_text("\n".join(map(json.dumps, events)), encoding="utf8")
+    task = dict(title="Example", state=1, done=False, notes=[], links=[[uid, "Test"]])
+    for days, expected in [(0, 4), (30, 3), (7, 2), (1, 1)]:
+        result = client.post("/api/markdown/preview", json=dict(task, days=days)).json()
+        assert len(result["payload"]["messages"]) == expected
+    request = dict(task=task, fingerprint=result["fingerprint"], days=7)
+    assert client.post("/api/markdown", json=request).status_code == 409
+    assert client.post("/api/markdown/preview", json=dict(task, days=90)).status_code == 422
+    reader = Mock()
+    monkeypatch.setattr(chat_reader, "read_messages", reader)
+    preview = client.post("/api/markdown/preview", json=dict(task, days=-1)).json()
+    assert not preview["payload"]["messages"]
+    reader.assert_not_called()

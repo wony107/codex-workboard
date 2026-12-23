@@ -74,7 +74,7 @@ def visible(event):
 
 def read_messages(ids, titles, *, cursors=None, days=0):
     now = datetime.now(timezone.utc)
-    start = now - timedelta(days=days or 7) if cursors is not None else None
+    start = now - timedelta(days=days or 7) if days or cursors is not None else None
     messages, missing = [], []
     files = paths(set(ids))
     for uid in dict.fromkeys(ids):

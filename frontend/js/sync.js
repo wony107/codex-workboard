@@ -82,7 +82,7 @@ function review(r){
     const docs=finished.map(c=>formatMarkdown(c.after))
     markdown(finished[0].after)
     $('md').value=docs.join('\n\n')
-    if(docs.length>1)$('aidraft').hidden=true
+    if(docs.length>1)$('aidraft').hidden=$('draftRange').hidden=true
    },'나중에')
   }catch(err){fail(err)}
  }

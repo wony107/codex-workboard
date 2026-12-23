@@ -47,24 +47,24 @@ def select_messages(messages):
     return [selected[i] for i in sorted(selected)], clipped
 
 
-def preview(task):
-    titles = dict(task.links)
-    messages, missing = chat_reader.read_messages(titles, titles) if titles else ([], [])
+def preview(task, days=0):
+    titles = dict(task.links) if days != -1 else {}
+    messages, missing = chat_reader.read_messages(titles, titles, days=days) if titles else ([], [])
     selected, clipped = select_messages(messages)
     _, threads, excerpts = conversation_context(selected)
-    record = task.model_dump(exclude={"links", "state"})
+    record = task.model_dump(exclude={"links", "state", "days"})
     record["status"] = "완료" if task.done else STATES[0 if task.state == 4 else task.state]
     payload = mask(dict(
         task=record, threads=threads, messages=excerpts,
         omitted=len(messages) - len(selected), clipped=clipped,
-        missing_count=len(missing),
+        missing_count=len(missing), history_days=days,
     ))
     fingerprint = hashlib.sha256(json.dumps(payload).encode()).hexdigest()
     return dict(payload=payload, fingerprint=fingerprint)
 
 
 def draft(request):
-    data = preview(request.task)
+    data = preview(request.task, request.days)
     if data["fingerprint"] != request.fingerprint:
         raise HTTPException(409, "대화가 바뀌었어요. 전송 내용을 다시 확인하세요.")
     doc = codex_client.ask("markdown", data["payload"], Document)

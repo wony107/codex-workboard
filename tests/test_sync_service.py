@@ -1,0 +1,69 @@
+from backend import sync_service as sync
+from backend.schemas import Proposal, Suggestions, Task
+
+
+def candidate(task=0, status="완료"):
+    return Proposal(
+        task=task,
+        source=0,
+        title="New",
+        project="Test",
+        summary="완료 확인",
+        next="",
+        status=status,
+        quote="작업 완료",
+    )
+
+
+def sample():
+    return dict(
+        uid="12345678-0000-0000-0000-123456789abc",
+        name="Test",
+        text="작업 완료",
+        source=0,
+        time="2026-01-01T00:00:00+00:00",
+        role="user",
+    )
+
+
+def test_closed_and_unsupported():
+    m = sample()
+    t = Task(title="Test", state=0, done=True, notes=[]).model_dump()
+    assert not sync.proposals([t], [m], [candidate()])
+    t["done"] = False
+    assert not sync.proposals([t], [dict(m, role="assistant")], [candidate()])
+    assert not sync.proposals([t], [dict(m, text="작업 중")], [candidate()])
+    assert sync.proposals([t], [m], [candidate()])[0]["after"]["done"]
+
+
+def test_approve_only_selected(client, monkeypatch):
+    b = client.get("/api/board").json()
+    b["tasks"] = [
+        dict(title="Test", state=0, done=False, notes=[]),
+        dict(title="Hidden", state=4, done=True, notes=[]),
+    ]
+    client.put("/api/board", json=b).raise_for_status()
+    monkeypatch.setattr(
+        sync.reader,
+        "collect",
+        lambda *a: dict(messages=[sample()], missing=[], remaining=0),
+    )
+    monkeypatch.setattr(
+        sync.cli,
+        "ask",
+        lambda *a: Suggestions(changes=[candidate(), candidate(-1, "예정")]),
+    )
+    q = dict(threads=[])
+    scan = client.post("/api/scan", json=q).json()
+    assert "Hidden" not in str(scan["payload"])
+    assert client.post("/api/analyze", json=q).status_code == 409
+    q["fingerprint"] = scan["fingerprint"]
+    preview = client.post("/api/analyze", json=q).json()
+    assert len(preview["changes"]) == 2
+    assert not sync.history()["events"]
+    assert not client.get("/api/board").json()["tasks"][0]["done"]
+    body = dict(token=preview["token"], selected=[0])
+    result = client.post("/api/commit", json=body).json()
+    assert len(result["tasks"]) == 2 and result["tasks"][0]["done"]
+    assert sync.history()["events"][-1]["applied"] == 1
+    assert client.post("/api/commit", json=body).status_code == 409

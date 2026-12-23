@@ -62,7 +62,7 @@ def test_closed_and_unsupported():
 
 
 def test_approve_only_selected(client, monkeypatch):
-    monkeypatch.setattr(sync.reader, "index", lambda: {})
+    monkeypatch.setattr(sync.reader, "index", lambda **kwargs: {})
     b = client.get("/api/board").json()
     b["tasks"] = [
         dict(title="Test", state=0, done=False, notes=[]),

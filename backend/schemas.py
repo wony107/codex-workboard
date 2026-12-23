@@ -45,6 +45,7 @@ class Settings(BaseModel):
 
 class Query(BaseModel):
     threads: list[str] = Field(max_length=50)
+    resume: bool = False
     fingerprint: str = ""
     days: Literal[0, 1, 7, 30] = 0
 

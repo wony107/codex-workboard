@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from . import task_manager as db, chat_reader, codex_client, sync_service, markdown, usage
+from . import task_manager as db, codex_client, sync_service, markdown, usage
 from .schemas import Board, Settings, Query, Approval, DraftPreview, DraftRequest
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -69,8 +69,12 @@ def configure(cfg: Settings):
 
 
 @app.get("/api/threads")
-def threads():
-    return chat_reader.index()
+def threads(picker: bool = False, resume: bool = False):
+    log = sync_service.history()
+    titles = sync_service.eligible_threads(db.board()["tasks"], log, resume=resume)
+    if picker:
+        return dict(titles=titles, remaining=len(log.get("unfinished", {})))
+    return titles
 
 
 @app.post("/api/scan")

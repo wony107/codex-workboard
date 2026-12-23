@@ -16,14 +16,28 @@ def history():
     return db.read("sync_history", {"cursors": {}, "events": []})
 
 
+def eligible_threads(tasks, log, wanted=None, resume=False):
+    last = log["events"][-1] if log["events"] else None
+    since = datetime.fromisoformat(last.get("scanned_at", last["time"])) if last else None
+    linked = [
+        link for task in tasks if not task["done"] and task["state"] < 3
+        for link in task["links"]
+    ]
+    if resume:
+        remaining = log.get("unfinished", {})
+        wanted = [uid for uid in remaining if wanted is None or uid in wanted]
+        since = None
+    return reader.index(linked=linked, wanted=wanted, since=since)
+
+
 def scan(query):
     tasks = db.board()["tasks"]
-    titles = reader.index()
-    for task in tasks:
-        for uid, title in task["links"]:
-            titles.setdefault(uid, title)
+    log = history()
+    titles = eligible_threads(tasks, log, query.threads, query.resume)
     ids = [uid for uid in query.threads if uid in titles]
-    batch = reader.collect(ids, history()["cursors"], query.days, titles)
+    windows = log.get("unfinished", {}) if query.resume else None
+    batch = reader.collect(ids, log["cursors"], query.days, titles, windows)
+    batch["excluded"] = len(set(query.threads) - set(ids))
     batch["payload"] = payload_for(tasks, batch["messages"])
     batch["fingerprint"] = hashlib.sha256(json.dumps(batch).encode()).hexdigest()
     return batch
@@ -137,6 +151,7 @@ def payload_for(tasks, messages):
 
 def analyze(query):
     snapshot = db.board()
+    scanned_at = datetime.now(timezone.utc).isoformat()
     batch = scan(query)
     if query.fingerprint != batch["fingerprint"]:
         raise HTTPException(409, "대화 내용이 바뀌었어요. 다시 미리보기를 열어 주세요.")
@@ -155,7 +170,9 @@ def analyze(query):
         db.check(snapshot["version"])
         if len(pending) >= 10:
             pending.pop(next(iter(pending)))
-        pending[token] = snapshot["version"], changes, cursors
+        pending[token] = (
+            snapshot["version"], changes, cursors, scanned_at, batch.get("unfinished", {}), query.resume
+        )
     return dict(
         changes=changes, token=token, remaining=batch["remaining"], count=len(messages)
     )
@@ -165,7 +182,7 @@ def commit(approval):
     with db.LOCK:
         if approval.token not in pending:
             raise HTTPException(409, "미리보기가 만료됐어요. 다시 분석하세요.")
-        version, changes, cursors = pending[approval.token]
+        version, changes, cursors, scanned_at, unfinished, resume = pending[approval.token]
         tasks = db.check(version)["tasks"]
         chosen = set(approval.selected)
         if not chosen.issubset(range(len(changes))):
@@ -178,13 +195,21 @@ def commit(approval):
                     tasks[change["task"]] = change["after"]
         result = db.update(version, tasks)
         log = history()
+        if log["events"]:
+            last = log["events"][-1]
+            previous = last.get("scanned_at", last["time"])
+            scanned_at = previous if resume else max(scanned_at, previous)
+        remaining = log.setdefault("unfinished", {})
         for uid, stamp in cursors.items():
             log["cursors"][uid] = max(log["cursors"].get(uid, ""), stamp)
+            remaining.pop(uid, None)
+        remaining.update(unfinished)
         log["events"] = (
             log["events"]
             + [
                 dict(
                     time=datetime.now(timezone.utc).isoformat(),
+                    scanned_at=scanned_at,
                     reviewed=len(changes),
                     applied=len(chosen),
                 )

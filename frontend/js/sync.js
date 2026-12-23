@@ -41,7 +41,7 @@ async function preview(q){
    <p>${n}개 메시지 · ${esc(config.settings.model)} / ${esc(config.settings.effort)}</p>
    ${b.missing.length?'<p>찾을 수 없는 대화 · '+esc(b.missing.join(', '))+'</p>':''}
    ${b.remaining?`<p>검토 후 다음 동기화에서 ${b.remaining}개를 이어서 확인하세요.</p>`:''}
-   ${n?`<p class="muted">아래 업무와 메시지가 Codex에 전달되고 사용량이 발생합니다. 민감한 정보가 있으면 취소하세요. 메시지당 최대 2,500자를 사용합니다.</p>
+   ${n?`<p class="muted">대화 제목, 업무 연결 정보, 진행 중·예정·대기 업무 전체와 메시지가 Codex에 전달되고 사용량이 발생합니다. 민감한 정보가 있으면 취소하세요. 메시지당 최대 2,500자를 사용합니다.</p>
     <details><summary>실제 전송할 데이터 보기</summary><div id="raw"><blockquote>${esc(JSON.stringify(b.payload,null,2))}</blockquote></div></details>`:''}
    <div class="actions end">${cancel}${n?'<button class="primary" id="analyze">Codex로 분석</button>':''}</div>`)
   if(n)$('analyze').onclick=async()=>{

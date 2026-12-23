@@ -26,6 +26,31 @@ def sample():
     )
 
 
+def test_thread_context_is_scoped_to_current_messages():
+    first = sample()
+    second = dict(first, uid="00000000-0000-4000-8000-000000000002", source=1)
+    missing = "00000000-0000-4000-8000-000000000003"
+    task = Task(
+        title="Example", state=0, done=False, notes=[],
+        links=[(second["uid"], "Old"), (missing, "Hidden")],
+    ).model_dump()
+    messages = [first, second, dict(first, source=2)]
+    payload = sync.payload_for([task, dict(task, links=[])], messages)
+    assert payload["threads"] == [
+        {"thread": 0, "title": "Test"}, {"thread": 1, "title": "Test"}
+    ]
+    assert [m["thread"] for m in payload["messages"]] == [0, 1, 0]
+    assert [m["source"] for m in payload["messages"]] == [0, 1, 2]
+    assert [t["threads"] for t in payload["tasks"]] == [[1], []]
+    for value in (first["uid"], second["uid"], missing, "Hidden", "Old"):
+        assert value not in str(payload)
+
+
+def test_thread_title_masking():
+    message = dict(sample(), name="Example https://example.org")
+    assert sync.payload_for([], [message])["threads"][0]["title"] == "Example [식별 정보 생략]"
+
+
 def test_closed_and_unsupported():
     m = sample()
     t = Task(title="Test", state=0, done=True, notes=[]).model_dump()
@@ -37,6 +62,7 @@ def test_closed_and_unsupported():
 
 
 def test_approve_only_selected(client, monkeypatch):
+    monkeypatch.setattr(sync.reader, "index", lambda: {})
     b = client.get("/api/board").json()
     b["tasks"] = [
         dict(title="Test", state=0, done=False, notes=[]),
@@ -48,11 +74,11 @@ def test_approve_only_selected(client, monkeypatch):
         "collect",
         lambda *a: dict(messages=[sample()], missing=[], remaining=0),
     )
-    monkeypatch.setattr(
-        sync.cli,
-        "ask",
-        lambda *a: Suggestions(changes=[candidate(), candidate(-1, "예정")]),
-    )
+    def analyze(template, payload, output):
+        assert payload == scan["payload"]
+        return Suggestions(changes=[candidate(), candidate(-1, "예정")])
+
+    monkeypatch.setattr(sync.cli, "ask", analyze)
     q = dict(threads=[])
     scan = client.post("/api/scan", json=q).json()
     assert "Hidden" not in str(scan["payload"])

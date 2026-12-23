@@ -100,6 +100,18 @@ def proposals(tasks, messages, changes):
 
 
 def payload_for(tasks, messages):
+    thread_ids = {}
+    threads = []
+    excerpts = []
+    for m in messages:
+        uid = m["uid"]
+        if uid not in thread_ids:
+            thread_ids[uid] = len(threads)
+            threads.append(dict(thread=thread_ids[uid], title=m["name"]))
+        excerpt = {k: m[k] for k in ("source", "time", "text", "role")}
+        excerpt["thread"] = thread_ids[uid]
+        excerpts.append(excerpt)
+
     active = [
         dict(
             task=i,
@@ -109,12 +121,12 @@ def payload_for(tasks, messages):
             info=t["info"],
             notes=t["notes"][-5:],
             next=t["next"],
+            threads=sorted({thread_ids[uid] for uid, _ in t["links"] if uid in thread_ids}),
         )
         for i, t in enumerate(tasks)
         if not t["done"] and t["state"] in [0, 1, 2]
     ]
-    excerpts = [{k: m[k] for k in ("source", "time", "text", "role")} for m in messages]
-    return mask(dict(tasks=active, messages=excerpts))
+    return mask(dict(threads=threads, tasks=active, messages=excerpts))
 
 
 def analyze(query):
